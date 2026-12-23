@@ -1,12 +1,17 @@
 # GBBRPM Prototype
 
-Interactive research prototype for the **Graph-Based Blockage Risk Propagation
+Interactive research prototype for the **Graph-Based Bounded Risk Propagation
 Model (GBBRPM)**. The application provides one validated workflow for
 controlled synthetic fixtures, future operational records, and user-imported
 networks without presenting synthetic data as operational evidence.
 
-The backend uses the tagged model implementation from
-[`gbbrpm-experiments@v0.1.0`](https://github.com/gbbrpm-lab/gbbrpm-experiments/tree/v0.1.0).
+The backend installs the `gbbrpm` Python package (`0.1.0`, pinned in
+`backend/requirements.txt` to
+[`gbbrpm-experiments@v0.1.0`](https://github.com/gbbrpm-lab/gbbrpm-experiments/tree/v0.1.0),
+which `/api/health` reports as `model_version: "0.1.0"`). Note that the Python
+package version `0.1.0` is distinct from the `v2.0.0-protocol-freeze` benchmark
+protocol release tag in `gbbrpm-experiments`; both expose the identical
+`gbbrpm.core.evaluate_gbbrpm` propagation equations for $R_j$ and $Q_{ij}$.
 
 ## Current milestone
 
@@ -84,9 +89,11 @@ paused for manual navigation. Final ranking remains hidden during the walkthroug
 but complete evaluated results stay available in scenario comparison and exports.
 
 Select a node to inspect its incoming `Q` values. Select an edge to inspect
-the engine's actual `S`, `tau`, `R_source`, and `Q`. Primitive `L`/`C` inputs
-continue to take precedence when both are supplied; explicit `S` inputs are
-editable without introducing artificial `L`/`C` values.
+the engine's actual `S`, `tau`, `R_source`, and `Q`. Edge inputs are strictly
+fail-closed: each edge must supply **either** primitive `L` and `C` together
+**or** explicit `S` (never both); combining `S` with `L` or `C` is rejected
+with HTTP `422`. Explicit `S` inputs remain editable without introducing
+artificial `L`/`C` values.
 
 When copying this source update into an existing checkout, replace the source
 files while preserving your `.git`, backend `.venv`, frontend `node_modules`, and
@@ -194,7 +201,7 @@ environment and Python packages, and the frontend needs its npm packages.
 cd backend
 py -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 cd ..
 
 # frontend
@@ -203,7 +210,10 @@ npm install
 cd ..
 ```
 
-On WSL / Ubuntu use `python3 -m venv .venv`, `source .venv/bin/activate`, and
+Use `requirements.txt` if you only need runtime dependencies (without `pytest`
+and `httpx`), or `pip install -e ../gbbrpm-experiments` when developing against
+a local sibling checkout of `gbbrpm-experiments`. On WSL / Ubuntu use
+`python3 -m venv .venv`, `source .venv/bin/activate`, and
 `pip install -r requirements-dev.txt` instead.
 
 ### Run both together
@@ -305,12 +315,18 @@ Every source is converted into a `DatasetPayload` before evaluation.
 | --- | --- | --- |
 | `source` | string | Must reference a declared node |
 | `target` | string | Must reference a declared node |
-| `L`, `C` | number | Optional primitive pair; `L >= 0`, `C > 0` |
-| `S` | number | Required only when `L/C` is not supplied; bounded in `[0,1]` |
-| `tau` | number | Optional transmission factor in `[0,1]`; defaults to `1` |
+| `L`, `C` | number | Finite primitive pair (`L >= 0`, `C > 0`); must be provided together and **mutually exclusive** with `S` |
+| `S` | number | Finite explicit susceptibility in `[0,1]`; required when `L`/`C` are omitted and **mutually exclusive** with `L`/`C` |
+| `tau` | number | Optional finite transmission factor in `[0,1]`; defaults to `1` |
 
-The graph must be a directed acyclic graph and cannot contain duplicate node
-identifiers or duplicate directed edges. See
+Every numeric field (`B`, `L`, `C`, `S`, `tau`) must be finite (`NaN`,
+`Infinity`, and `-Infinity` are rejected fail-closed with HTTP `422`). Supplying
+both `S` and `L`/`C` on the same edge is also rejected fail-closed with HTTP
+`422`. The graph must be a directed acyclic graph and cannot contain duplicate
+node identifiers or duplicate directed edges. While the core `gbbrpm`
+mathematical engine supports edgeless DAGs ($R_j = B_j$), the prototype import
+schema (`DatasetPayload`) requires at least one node and at least one directed
+edge (`min_length=1`). See
 [`examples/imported-network.json`](examples/imported-network.json) for a valid
 import file.
 

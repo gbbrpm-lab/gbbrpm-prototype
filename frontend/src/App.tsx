@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "./api";
+import { handleFileInputChange, runImportDataset } from "./importWorkflow";
 import { GraphCanvas } from "./components/GraphCanvas";
 import { PropagationControls } from "./components/PropagationControls";
 import { useWalkthrough } from "./useWalkthrough";
@@ -211,23 +212,19 @@ export default function App() {
   }
 
   async function importDataset(file: File) {
-    try {
-      const parsed = JSON.parse(await file.text()) as DatasetPayload;
-      const payload = {
-        ...parsed,
-        mode: "imported" as const,
-        source_note: parsed.source_note || `Imported from ${file.name}`,
-      };
-      await api.validateDataset(payload);
-      setDataset(payload);
-      setPristine(structuredClone(payload));
-      setStatus(`Validated ${file.name}`);
-      setActiveView("network");
-      await runEvaluation(payload, true);
-    } catch (error) {
-      setDataset(null);
-      setStatus(error instanceof Error ? error.message : "Import failed");
-    }
+    await runImportDataset(file, {
+      validateDataset: api.validateDataset,
+      runEvaluation,
+      cancelWalkthrough,
+      setDataset,
+      setPristine,
+      setEvaluation,
+      setBaseline,
+      setSelection,
+      setDirty,
+      setActiveView,
+      setStatus,
+    });
   }
 
   function resetDataset() {
@@ -407,8 +404,7 @@ export default function App() {
                 type="file"
                 accept="application/json,.json"
                 onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void importDataset(file);
+                  handleFileInputChange(event.target, importDataset);
                 }}
               />
             </div>
